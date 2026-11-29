@@ -8,7 +8,7 @@ int read_number(double* value)
 {
     if (scanf("%lf", value) != 1 || !isfinite(*value))
     {
-        printf("РћС€РёР±РєР° РІРІРѕРґР° С‡РёСЃР»Р°.\n");
+        printf("Ошибка ввода числа.\n");
         return -1;
     }
     return 1;
@@ -23,7 +23,7 @@ int read_value(FILE* f, double* x)
         return 0;
     if (status != 1 || !isfinite(*x))
     {
-        printf("РћС€РёР±РєР° С‡С‚РµРЅРёСЏ С‡РёСЃР»Р° РёР· С„Р°Р№Р»Р°.\n");
+        printf("Ошибка чтения числа из файла.\n");
         return -1;
     }
     return 1;
@@ -34,13 +34,13 @@ int print_record(int num, double x, double q, int state, int signal)
     const char* state_text;
     const char* control_text;
 
-    state_text = state ? "РќРѕСЂРјР°     " : "РћС‚РєР»РѕРЅРµРЅРёРµ";
-    control_text = signal ? "РЎРР“РќРђР›: СЂРµР·РєРѕРµ РёР·РјРµРЅРµРЅРёРµ Q!" : "OK";
+    state_text = state ? "Норма     " : "Отклонение";
+    control_text = signal ? "СИГНАЛ: резкое изменение Q!" : "OK";
 
     if (printf(" %6d | %10.4f | %10.4f | %s | %s\n",
         num, x, q, state_text, control_text) < 0)
     {
-        printf("РћС€РёР±РєР° РІС‹РІРѕРґР° Р·Р°РїРёСЃРё.\n");
+        printf("Ошибка вывода записи.\n");
         return -1;
     }
 
@@ -56,13 +56,13 @@ int process_file(const char* fname, double q0, double dq_max)
 
     if ((f = fopen(fname, "rt")) == NULL)
     {
-        printf("РћС€РёР±РєР° РѕС‚РєСЂС‹С‚РёСЏ С„Р°Р№Р»Р° РґР»СЏ С‡С‚РµРЅРёСЏ\n");
+        printf("Ошибка открытия файла для чтения\n");
         return -1;
     }
 
-    printf("\n--- РћР±СЂР°Р±РѕС‚РєР° С„Р°Р№Р»Р° %s ---\n", fname);
+    printf("\n--- Обработка файла %s ---\n", fname);
     printf("Q0 = %.2f, dQmax = %.2f\n", q0, dq_max);
-    printf(" Р—Р°РїРёСЃСЊ |     X      |     Q      | РЎРѕСЃС‚РѕСЏРЅРёРµ  | РљРѕРЅС‚СЂРѕР»СЊ\n");
+    printf(" Запись |     X      |     Q      | Состояние  | Контроль\n");
     printf("--------+------------+------------+------------+---------------------------\n");
 
     while ((status = read_value(f, &x)) != 0)
@@ -77,7 +77,7 @@ int process_file(const char* fname, double q0, double dq_max)
 
         if (compute_q(x, &q) == -1)
         {
-            printf(" %6d | %10.2f - Р·РЅР°С‡РµРЅРёРµ РІРЅРµ РґРёР°РїР°Р·РѕРЅР°, РїСЂРѕРїСѓС‰РµРЅРѕ\n", total, x);
+            printf(" %6d | %10.2f - значение вне диапазона, пропущено\n", total, x);
             errors++;
             result = -1;
             continue;
@@ -87,7 +87,7 @@ int process_file(const char* fname, double q0, double dq_max)
         signal = have_prev ? check_signal(q_prev, q, dq_max) : 0;
         if (state == -1 || signal == -1)
         {
-            printf("РћС€РёР±РєР° СЂР°СЃС‡С‘С‚Р° СЃРѕСЃС‚РѕСЏРЅРёСЏ.\n");
+            printf("Ошибка расчёта состояния.\n");
             errors++;
             result = -1;
             break;
@@ -110,15 +110,15 @@ int process_file(const char* fname, double q0, double dq_max)
 
     if (fclose(f) != 0)
     {
-        printf("РћС€РёР±РєР° Р·Р°РєСЂС‹С‚РёСЏ С„Р°Р№Р»Р°\n");
+        printf("Ошибка закрытия файла\n");
         return -1;
     }
 
     if (total == 0 && result == 0)
-        printf("\nР¤Р°Р№Р» РїСѓСЃС‚: Р·Р°РїРёСЃРё РЅРµ РЅР°Р№РґРµРЅС‹.\n");
+        printf("\nФайл пуст: записи не найдены.\n");
     else
-        printf("\nР’СЃРµРіРѕ Р·Р°РїРёСЃРµР№: %d, РѕР±СЂР°Р±РѕС‚Р°РЅРѕ: %d, РѕС€РёР±РѕРє: %d, "
-            "РѕС‚РєР»РѕРЅРµРЅРёР№: %d, СЃРёРіРЅР°Р»РѕРІ: %d.\n",
+        printf("\nВсего записей: %d, обработано: %d, ошибок: %d, "
+            "отклонений: %d, сигналов: %d.\n",
             total, processed, errors, deviations, signals);
 
     return result;
