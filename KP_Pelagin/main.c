@@ -2,8 +2,6 @@
 #include "calculations.h"
 #include "file_processing.h"
 
-/* Управляет меню, настройками контроля, источником и режимом обработки.
-   Возвращает 0 при обычном завершении, -1 при неустранимой ошибке потока. */
 int main(void)
 {
     double q0 = Q0, dq_max = DQ_MAX;
