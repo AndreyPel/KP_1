@@ -31,16 +31,22 @@ int main(void)
         printf("Ваш выбор: ");
 
         status = read_menu_value(stdin, &choice);
+
         if (status == 0)
             return 0;
+
         if (status == -1)
         {
             fprintf(stderr, "Ошибка ввода числа.\n");
+
             if (ferror(stdin))
                 return -1;
+
             continue;
         }
-        if (choice != 1 && choice != 2 && choice != 3 && choice != 4 && choice != 5 && choice != 6)
+
+        if (choice != 1 && choice != 2 && choice != 3 &&
+            choice != 4 && choice != 5 && choice != 6)
         {
             fprintf(stderr, "Ошибка ввода: необходимо ввести число от 1 до 6.\n");
             continue;
@@ -51,7 +57,9 @@ int main(void)
         case 1:
             if (process_file(DEFAULT_FILE, q0, dq_max, mode) == -1)
                 fprintf(stderr, "Обработка завершена с ошибками.\n");
+
             break;
+
         case 2:
             printf("\n--- Настройки ---\n");
             printf("1 - Изменить Q0 (%.2f)\n", q0);
@@ -61,19 +69,25 @@ int main(void)
             printf("Ваш выбор: ");
 
             status = read_menu_value(stdin, &choice);
+
             if (status != 1)
             {
                 if (status == -1)
                     fprintf(stderr, "Ошибка ввода числа.\n");
+
                 break;
             }
-            if (choice != 0 && choice != 1 && choice != 2 && choice != 3)
+
+            if (choice != 0 && choice != 1 &&
+                choice != 2 && choice != 3)
             {
                 fprintf(stderr, "Ошибка ввода. Настройки не изменены.\n");
                 break;
             }
+
             if (choice == 0)
                 break;
+
             if (choice == 3)
             {
                 q0 = Q0;
@@ -89,70 +103,96 @@ int main(void)
                     printf("Введите новое dQmax: ");
 
                 status = read_menu_value(stdin, &value);
+
                 if (status != 1)
                 {
                     if (status == -1)
                         fprintf(stderr, "Ошибка ввода числа.\n");
+
                     break;
                 }
+
                 if (value < 0)
                 {
                     fprintf(stderr, "Ошибка ввода. Настройки не изменены.\n");
                     break;
                 }
+
                 if (choice == 1)
                     q0 = value;
                 else
                     dq_max = value;
             }
-            printf("Настройки успешно применены. Q0 = %.2f, dQmax = %.2f.\n", q0, dq_max);
+
+            printf("Настройки успешно применены. Q0 = %.2f, dQmax = %.2f.\n",
+                q0, dq_max);
+
             break;
+
         case 3:
             printf("\nПрограмма завершена.\n");
             return 0;
+
         case 4:
             printf("\n--- Обработка стандартного потока ввода ---\n");
             printf("Введите значения X через пробел или с новой строки.\n");
             printf("Для окончания ввода и возврата в меню введите -1 и нажмите Enter.\n");
+
             if (process_stream(stdin, q0, dq_max, mode) == -1)
                 fprintf(stderr, "Обработка завершена с ошибками.\n");
+
             if (feof(stdin) && !ferror(stdin))
                 clearerr(stdin);
+
             break;
+
         case 5:
             printf("\n--- Режим обработки ---\n");
             printf("1 - Обычный: вывод каждой записи и итогов\n");
             printf("2 - Только контроль: без вывода отдельных записей\n");
-            printf("3 - Со статистикой: записи, итоги и статистика Q\n");
+            printf("3 - Со статистикой: записи, итоги и анализ первых 30 Q\n");
             printf("0 - Назад\n");
             printf("Ваш выбор: ");
+
             status = read_menu_value(stdin, &choice);
+
             if (status != 1)
             {
                 if (status == -1)
                     fprintf(stderr, "Ошибка ввода числа.\n");
+
                 break;
             }
+
             if (choice == 0)
                 break;
+
             if (choice != 1 && choice != 2 && choice != 3)
             {
                 fprintf(stderr, "Ошибка ввода. Режим не изменён.\n");
                 break;
             }
+
             mode = (int)choice;
+
             break;
+
         case 6:
             printf("Введите имя файла или путь без пробелов: ");
+
             status = read_filename(stdin, fname);
+
             if (status != 1)
             {
                 if (status == -1)
                     fprintf(stderr, "Ошибка ввода имени файла.\n");
+
                 break;
             }
+
             if (process_file(fname, q0, dq_max, mode) == -1)
                 fprintf(stderr, "Обработка завершена с ошибками.\n");
+
             break;
         }
     }
