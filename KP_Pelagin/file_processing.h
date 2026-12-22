@@ -11,7 +11,12 @@
 #define INPUT_END -1.0
 #define FILE_NAME_SIZE 256
 
-/** Чтение числа из f в x: 1 — успех, 0 — конец потока, -1 — ошибка. */
+#define PROCESS_OK 0
+#define PROCESS_ERROR -1
+#define PROCESS_EMPTY -2
+
+/** Чтение числа из f в x: 1 — успех, 0 — EOF, -1 — ошибка.
+   При неверном числе дочитывает строку. */
 int read_value(FILE* f, double* x);
 /** Проверяет и дочитывает текущую строку f: 0 — пробелы, -1 — ошибка. */
 int finish_input_line(FILE* f);
@@ -22,9 +27,9 @@ int read_filename(FILE* f, char* fname);
 /** Вывод одной записи в out: 0 — успех, -1 — ошибка вывода. */
 int write_record(FILE* out, int num, double x, double q,
     enum State state, enum Signal signal);
-/** Обработка открытого потока в выбранном режиме: 0 или -1. */
+/** Обработка потока: PROCESS_OK, PROCESS_EMPTY или PROCESS_ERROR. */
 int process_stream(FILE* f, double q0, double dq_max, int mode);
-/** Открытие, обработка и закрытие файла: 0 или -1. */
+/** Обработка файла: PROCESS_OK, PROCESS_EMPTY или PROCESS_ERROR. */
 int process_file(const char* fname, double q0, double dq_max, int mode);
 
 #endif

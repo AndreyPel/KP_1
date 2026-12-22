@@ -2,8 +2,10 @@
 #include <math.h>
 #include "file_processing.h"
 #include "calculations.h"
+#include "statistics.h"
 
 /** Считывает одно число из потока f в переменную x.
+   При некорректном числе дочитывает ошибочную строку.
    Возвращает 1 при успехе, 0 при конце потока, -1 при ошибке. */
 int read_value(FILE* f, double* x)
 {
@@ -12,8 +14,13 @@ int read_value(FILE* f, double* x)
     status = fscanf(f, "%lf", x);
     if (status == EOF && feof(f) && !ferror(f))
         return 0;
-    if (status != 1 || !isfinite(*x))
+    if (ferror(f))
         return -1;
+    if (status != 1 || !isfinite(*x))
+    {
+        finish_input_line(f);
+        return -1;
+    }
     return 1;
 }
 
@@ -42,10 +49,10 @@ int read_menu_value(FILE* f, double* x)
     int status, line_status;
 
     status = read_value(f, x);
-    if (status == 0)
-        return 0;
+    if (status != 1)
+        return status;
     line_status = finish_input_line(f);
-    if (status == -1 || line_status == -1)
+    if (line_status == -1)
         return -1;
     return 1;
 }
@@ -92,16 +99,17 @@ int write_record(FILE* out, int num, double x, double q,
 /** Последовательно читает поток f, выполняет контроль по q0 и dq_max.
    mode определяет вывод записей и дополнительной статистики.
    Для stdin значение INPUT_END завершает ввод, не являясь измерением.
-   Возвращает 0 при успехе, -1 при ошибках. Поток не закрывает. */
+   Возвращает PROCESS_OK, PROCESS_EMPTY или PROCESS_ERROR. Поток не закрывает. */
 int process_stream(FILE* f, double q0, double dq_max, int mode)
 {
     int total = 0, processed = 0, errors = 0, deviations = 0, signals = 0;
-    int status, result = 0;
+    int status, result = PROCESS_OK;
     double x, q, q_prev = 0.0;
     enum State state;
     enum Signal signal;
-    double min_q = 0.0, max_q = 0.0, sum_q = 0.0, sum_q2 = 0.0;
-    double mean, variance;
+    double q_values[STATISTICS_LIMIT];
+    int count = 0;
+    Statistics stats;
 
     printf("Q0 = %.2f, dQmax = %.2f\n", q0, dq_max);
     if (mode != MODE_CONTROL)
@@ -117,7 +125,7 @@ int process_stream(FILE* f, double q0, double dq_max, int mode)
             if (finish_input_line(f) == -1)
             {
                 fprintf(stderr, "Ошибка: после -1 не должно быть других значений.\n");
-                result = -1;
+                result = PROCESS_ERROR;
             }
             break;
         }
@@ -125,24 +133,22 @@ int process_stream(FILE* f, double q0, double dq_max, int mode)
         if (status == -1)
         {
             fprintf(stderr, "Ошибка чтения числа: запись %d.\n", total);
-            if (f == stdin && !ferror(f))
-                finish_input_line(f);
             errors++;
-            result = -1;
+            result = PROCESS_ERROR;
             break;
         }
         if (x < X_MIN || x > X_MAX)
         {
             fprintf(stderr, "Запись %d: значение %.2f вне диапазона, пропущено.\n", total, x);
             errors++;
-            result = -1;
+            result = PROCESS_ERROR;
             continue;
         }
         if (compute_q(x, &q) == -1)
         {
             fprintf(stderr, "Ошибка расчёта Q.\n");
             errors++;
-            result = -1;
+            result = PROCESS_ERROR;
             break;
         }
         state = check_state(q, q0, dq_max);
@@ -154,18 +160,14 @@ int process_stream(FILE* f, double q0, double dq_max, int mode)
         {
             fprintf(stderr, "Ошибка расчёта состояния.\n");
             errors++;
-            result = -1;
+            result = PROCESS_ERROR;
             break;
         }
 
-        if (mode == MODE_STATISTICS)
+        if (mode == MODE_STATISTICS && count < STATISTICS_LIMIT)
         {
-            if (processed == 0 || q < min_q)
-                min_q = q;
-            if (processed == 0 || q > max_q)
-                max_q = q;
-            sum_q += q;
-            sum_q2 += q * q;
+            q_values[count] = q;
+            count++;
         }
         processed++;
         q_prev = q;
@@ -178,15 +180,17 @@ int process_stream(FILE* f, double q0, double dq_max, int mode)
         {
             fprintf(stderr, "Ошибка вывода записи.\n");
             errors++;
-            result = -1;
+            result = PROCESS_ERROR;
             break;
         }
     }
 
     if (total == 0)
     {
+        if (result == PROCESS_ERROR)
+            return PROCESS_ERROR;
         fprintf(stderr, "Поток пуст: записи не найдены.\n");
-        return -1;
+        return PROCESS_EMPTY;
     }
 
     printf("\nВсего записей: %d, обработано: %d, ошибок: %d, "
@@ -195,26 +199,22 @@ int process_stream(FILE* f, double q0, double dq_max, int mode)
 
     if (mode == MODE_STATISTICS)
     {
-        if (processed == 0)
+        if (result == PROCESS_ERROR || processed == 0)
         {
-            fprintf(stderr, "Нет корректных измерений для статистики.\n");
-            return -1;
+            fprintf(stderr, "Нет данных для статистики: обработка содержит ошибки или нет измерений.\n");
+            return PROCESS_ERROR;
         }
-        mean = sum_q / processed;
-        variance = sum_q2 / processed - mean * mean;
-        if (variance < 0)
-            variance = 0;
+        stats = compute_statistics(q_values, count, q0);
         printf("\n--- Статистика Q ---\n");
-        printf("Минимум: %.4f\nМаксимум: %.4f\nСреднее: %.4f\n", min_q, max_q, mean);
-        printf("Дисперсия: %.4f\nСреднее квадратическое отклонение: %.4f\n",
-            variance, sqrt(variance));
-        printf("Доля отклонений: %.2f %%\n", 100.0 * deviations / processed);
+        printf("Проанализировано значений: %d\n", stats.analyzed);
+        printf("Число значений Q ниже Q0: %d\n", stats.count_below);
+        printf("Среднее абсолютное отклонение от Q0: %.4f\n", stats.avg_dev);
     }
     return result;
 }
 
 /** Открывает файл fname, обрабатывает его с заданными настройками и режимом.
-   Закрывает файл с проверкой. Возвращает 0 при успехе, -1 при ошибке. */
+   Закрывает файл с проверкой. Возвращает PROCESS_OK, PROCESS_EMPTY или PROCESS_ERROR. */
 int process_file(const char* fname, double q0, double dq_max, int mode)
 {
     FILE* f;
@@ -223,7 +223,7 @@ int process_file(const char* fname, double q0, double dq_max, int mode)
     if ((f = fopen(fname, "r")) == NULL)
     {
         fprintf(stderr, "Ошибка открытия файла для чтения.\n");
-        return -1;
+        return PROCESS_ERROR;
     }
 
     printf("\n--- Обработка файла %s ---\n", fname);
@@ -232,7 +232,7 @@ int process_file(const char* fname, double q0, double dq_max, int mode)
     if (fclose(f) != 0)
     {
         fprintf(stderr, "Ошибка закрытия файла.\n");
-        return -1;
+        return PROCESS_ERROR;
     }
     return result;
 }
